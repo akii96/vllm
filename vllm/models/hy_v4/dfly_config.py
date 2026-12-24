@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -373,21 +374,31 @@ class HYV4DFlySpeculatorConfig(DFlySpeculatorConfig):
             # ModelOpt NVFP4 target; its exclude list keeps the draft layers BF16
             pass
         elif target.quantization is not None:
-            from vllm.config.quantization import QuantizationConfigArgs, QuantSpec
+            from vllm.config.quantization import (
+                QuantizationConfigArgs,
+                QuantSpec,
+                resolve_quantization_config,
+            )
             from vllm.model_executor.layers.quantization.utils.quant_utils import (
                 kFp8Static128BlockSym,
+                kFp8StaticChannelSym,
             )
 
-            quantization_config = target.quantization_config
-            if isinstance(quantization_config, dict):
-                quantization_config = QuantizationConfigArgs(**quantization_config)
-            if target.quantization != "online" or quantization_config != (
-                QuantizationConfigArgs(moe=QuantSpec(weight=kFp8Static128BlockSym))
+            channel = QuantSpec(weight=kFp8StaticChannelSym)
+            online = None
+            if target.quantization in ("online", "fp8_per_channel"):
+                online = resolve_quantization_config(
+                    target.quantization, target.quantization_config
+                )
+            # The draft stays BF16 whichever target layers are ignored.
+            if online is None or replace(online, ignore=[]) not in (
+                QuantizationConfigArgs(moe=QuantSpec(weight=kFp8Static128BlockSym)),
+                QuantizationConfigArgs(linear=channel, moe=channel),
             ):
                 raise ValueError(
                     "DFly supports only unquantized targets, compressed-tensors or "
-                    "blockwise FP8 checkpoints, or online MoE-only fp8_per_block "
-                    "quantization"
+                    "blockwise FP8 checkpoints, or online MoE-only fp8_per_block or "
+                    "fp8_per_channel quantization"
                 )
         if checkpoint_quantized:
             if draft.quantization != target.quantization or spec.quantization not in (

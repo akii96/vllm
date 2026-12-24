@@ -319,6 +319,29 @@ def test_compressed_indexer_matches_reference(
 
 
 @requires_rocm_indexpool
+def test_compressed_indexer_profiling_reserves_logits(
+    dist_init, default_vllm_config, workspace_init
+):
+    """A long prefill fits the workspace reserved by the profiling forward."""
+    from vllm.config import VllmConfig
+    from vllm.forward_context import set_forward_context
+    from vllm.v1.worker.workspace import current_workspace_manager
+
+    harness = _IndexerHarness(16, group_topk=6, three_axis=False)
+    rows = 250
+    hidden, q_c, positions, _, _ = harness.inputs([(0, 0, rows)], rows)
+    with set_forward_context(None, VllmConfig()):
+        harness.module(hidden, q_c, positions)
+    manager = current_workspace_manager()
+    manager.lock()
+    try:
+        chunks = [(0, 0, rows)]
+        _assert_indexer_rows(harness, harness.run(chunks, rows), chunks)
+    finally:
+        manager.unlock()
+
+
+@requires_rocm_indexpool
 def test_compressed_indexer_cuda_graph_replay(
     dist_init, default_vllm_config, workspace_init
 ):

@@ -14,13 +14,17 @@ meta:
   hardware:
     h200: verified
     gb200: verified
+    mi325x: verified
+    mi300x: supported
 
 model:
   model_id: "tencent/Hy4.1-flash"
-  docker_image: "vllm/vllm-openai:hy41-flash"
+  docker_image:
+    nvidia: "vllm/vllm-openai:hy41-flash"
+    amd: "vllm/vllm-openai-rocm:nightly"
   install:
     docker:
-      note: "Dedicated HY4.1 Flash image — no released vLLM wheel supports this model yet"
+      note: "Dedicated HY4.1 Flash image on NVIDIA, nightly ROCm image on AMD — no released vLLM wheel supports this model yet"
     pip: false
   architecture: moe
   parameter_count: "220B"
@@ -67,9 +71,25 @@ variants:
   default:
     precision: bf16
     vram_minimum_gb: 377
-    supported_hardware: ["arch:sm90", "arch:sm100", "arch:sm103"]
-    tp: { h200: 8, gb200: 4 }
+    supported_hardware: ["arch:sm90", "arch:sm100", "arch:sm103", mi325x, mi300x]
+    tp: { h200: 8, gb200: 4, mi325x: 4, mi300x: 4 }
     description: "BF16 checkpoint — 314 GB of GPU weights, plus 127 GB of Engram tables in host memory"
+  fp8_online:
+    model_id: "tencent/Hy4.1-flash"
+    label: "FP8 (online)"
+    precision: fp8
+    precision_hardware: { brand: AMD }
+    # 4 x 39.61 GiB of loaded weights x 1.2
+    vram_minimum_gb: 205
+    supported_hardware: [mi325x, mi300x]
+    tp: { mi325x: 4, mi300x: 4 }
+    description: "BF16 checkpoint quantized to per-channel FP8 at load time; the vision encoder, embeddings and lm_head stay BF16 — 170 GB of GPU weights, plus 127 GB of Engram tables in host memory"
+    extra_args:
+      - "--quantization"
+      - "fp8_per_channel"
+      # ROCm's FP8 GEMM needs widths divisible by 16; the vision MLP is 1076 at TP4.
+      - "--quantization-config"
+      - '{"ignore":["visual.*"]}'
   int4:
     model_id: "tencent/Hy4.1-flash-INT4"
     precision: int4
@@ -90,6 +110,11 @@ compatible_strategies:
   - single_node_tp
   - single_node_tep
   - single_node_dep
+
+hardware_overrides:
+  amd:
+    extra_env:
+      VLLM_ROCM_USE_AITER: "1"
 
 strategy_overrides:
   single_node_dep:
@@ -122,11 +147,21 @@ guide: |
 
   ## Prerequisites
 
-  - **Hardware**: verified on one 8x H200 node and one 4x GB200 tray.
-  - **vLLM**: the dedicated `vllm/vllm-openai:hy41-flash` Docker image. No
-    released vLLM wheel supports this model yet.
+  - **Hardware**: verified on one 8x H200 node, one 4x GB200 tray and 4x MI325X.
+  - **vLLM**: the dedicated `vllm/vllm-openai:hy41-flash` Docker image on NVIDIA,
+    or `vllm/vllm-openai-rocm:nightly` on AMD. No released vLLM wheel supports
+    this model yet.
   - **Host memory**: the Engram tables (127 GB) are kept in host RAM by default,
     so provision it in addition to GPU memory.
+
+  ## AMD (4x MI325X)
+
+  BF16 and `fp8_online` are verified on 4x MI325X with TP4, with and without
+  DFly. `fp8_online` halves the GPU weights (39.6 GiB instead of 79.4 GiB per
+  GPU) and runs the experts on AITER's FP8 MoE kernel.
+
+  MI300X uses the same gfx942 kernels but has not been run. Expert and data
+  parallelism and the INT4 checkpoint have not been run on AMD.
 
   ## Context and memory
 

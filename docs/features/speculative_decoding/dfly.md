@@ -22,16 +22,18 @@ vllm serve tencent/Hy4-flash-FP8 \
 
 ## Supported configurations
 
-- NVIDIA GPUs or AMD gfx950 GPUs (MI350X, MI355X), and the GPU Model Runner V2.
+- NVIDIA GPUs, or AMD gfx942 (MI300X, MI325X) and gfx950 (MI350X, MI355X) GPUs,
+  and the GPU Model Runner V2.
 - HY4 and HY4 Flash checkpoints with compatible DFly configuration and draft
   weights.
-- BF16 computation with unquantized weights, online MoE-only block FP8
-  quantization, native block FP8 checkpoints, or compressed-tensors checkpoints
-  without a KV cache scheme or transforms. HY4 targets can use any layer scheme
-  the model supports, such as NVFP4 experts. HY4 Flash targets are limited to
-  W8A8 FP8 (128×128 weight blocks, dynamic group-128 activations), weight-only
-  MXFP4 (group-32) and ModelOpt NVFP4 experts (`modelopt_fp4`). The shared
-  embedding and LM head must be BF16.
+- BF16 computation with unquantized weights, online MoE-only block FP8 or
+  `fp8_per_channel` quantization, native block FP8 checkpoints, or
+  compressed-tensors checkpoints without a KV cache scheme or transforms. HY4
+  targets can use any layer scheme the model supports, such as NVFP4 experts.
+  Quantized HY4 Flash checkpoints are limited to W8A8 FP8 (128×128 weight
+  blocks, dynamic group-128 activations), weight-only MXFP4 (group-32) and
+  ModelOpt NVFP4 experts (`modelopt_fp4`). The shared embedding and LM head must
+  be BF16.
 - Draft layers in BF16 or W8A8 FP8 with 128×128 weight blocks and dynamic
   activations, independent of the target's scheme.
 - Matching target and draft KV cache dtype: BF16 (`auto` or `bfloat16`)
@@ -73,8 +75,9 @@ vllm serve tencent/Hy4-FP8 \
 On ROCm, DFly is validated with HY4 FP8 (`tencent/Hy4-FP8`), HY4 Flash FP8
 (`tencent/Hy4-flash-FP8`) and HY4 Flash BF16 (`tencent/Hy4-flash`) on eight
 MI355X GPUs with TP8. Other targets, such as HY4 BF16, NVFP4 experts, or
-MXFP4, are accepted on gfx950 but have not been validated. DFly is also
-accepted on MI300X and MI325X (gfx942), where it has not been validated. Set
+MXFP4, are accepted on gfx950 but have not been validated. On MI325X
+(gfx942), it is validated with HY4.1 Flash (`tencent/Hy4.1-flash`) at TP4, in
+BF16 and with online `fp8_per_channel` quantization. On gfx950, set
 `VLLM_ROCM_USE_AITER_TRITON_SPARSE_MLA=1`, as described in the
 [HY4 model notes](../../models/supported_models.md):
 

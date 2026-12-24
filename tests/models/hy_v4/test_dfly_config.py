@@ -227,3 +227,35 @@ def test_hyv4_dfly_config_legacy_and_v2_derivation(tmp_path):
     )
     with pytest.raises(ValueError, match="cannot both be set"):
         HYV4DFlySpeculatorConfig.derive_draft_hf_config(both, target_config=both)
+
+
+@pytest.mark.parametrize(
+    "quantization,quantization_config,accepted",
+    [
+        ("fp8_per_channel", None, True),
+        ("fp8_per_channel", {"ignore": ["visual.*"]}, True),
+        ("online", {"moe": "fp8_per_block"}, True),
+        ("fp8_per_block", None, False),
+        ("fp8_per_tensor", None, False),
+    ],
+)
+def test_hyv4_dfly_online_quantized_targets(
+    quantization, quantization_config, accepted
+):
+    spec = SimpleNamespace(
+        target_model_config=SimpleNamespace(
+            model_weights="",
+            hf_text_config=SimpleNamespace(model_type="hy_v4"),
+            dtype="torch.bfloat16",
+            quantization=quantization,
+            quantization_config=quantization_config,
+        ),
+        draft_model_config=SimpleNamespace(
+            hf_config=SimpleNamespace(model_type="hy_v4_dfly"), quantization="stop"
+        ),
+        quantization=None,
+    )
+    # Accepted targets fail the next check, on the draft's quantization.
+    match = "quantized draft weights" if accepted else "supports only unquantized"
+    with pytest.raises(ValueError, match=match):
+        HYV4DFlySpeculatorConfig.adapt_draft_model_config(spec)
